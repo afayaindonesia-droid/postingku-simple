@@ -27,6 +27,7 @@ button.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
 ul{list-style:none;padding:0;margin:0}
 a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
 .err{color:var(--warn);font-size:.88rem}
+.item{border-bottom:1px solid var(--line);padding-block:8px}.add{margin-top:10px}
 .done{text-decoration:line-through;color:var(--mute)}
 </style>
 <main>
@@ -52,6 +53,7 @@ a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
 const P=[{id:'x',name:'X',hosts:['x.com','twitter.com']},{id:'tt',name:'TikTok',hosts:['tiktok.com']},{id:'th',name:'Threads',hosts:['threads.net','threads.com']}];
 let db={posts:{},tasks:[],remind:'20:00'};
 try{Object.assign(db,JSON.parse(localStorage.getItem('postingku'))||{})}catch(e){}
+for(const d of Object.values(db.posts))for(const k in d)if(!Array.isArray(d[k]))d[k]=[d[k]];
 const save=()=>{try{localStorage.setItem('postingku',JSON.stringify(db))}catch(e){}};
 const $=id=>document.getElementById(id);
 const el=(t,props={},...kids)=>{const n=Object.assign(document.createElement(t),props);n.append(...kids);return n};
@@ -60,38 +62,41 @@ const nice=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'long',da
 const valid=(p,s)=>{try{const u=new URL(s);return u.protocol==='https:'&&p.hosts.some(h=>u.hostname===h||u.hostname.endsWith('.'+h))}catch(e){return false}};
 
 function status(){
-  const day=db.posts[key()]||{},miss=P.filter(p=>!day[p.id]).map(p=>p.name),now=new Date();
+  const day=db.posts[key()]||{},miss=P.filter(p=>!(day[p.id]||[]).length).map(p=>p.name),now=new Date();
   const late=now.toTimeString().slice(0,5)>=db.remind,s=$('status');
   s.className='card'+(!miss.length?' ok':late?' warn':'');
   s.textContent=!miss.length?'Beres! Semua sudah diupload hari ini.':(late?'Sudah lewat jam '+db.remind+'. Belum upload: ':'Belum upload: ')+miss.join(', ');
   $('date').textContent=nice(key());
 }
+function postView(p,post,i,today){
+  const msg='Postingan '+p.name+' saya: '+post.url;
+  const copy=el('button',{textContent:'Salin link',onclick:()=>navigator.clipboard.writeText(post.url).then(()=>copy.textContent='Tersalin',()=>copy.textContent='Tekan lama link untuk salin')});
+  return el('div',{className:'item'},
+    el('p',{className:'mute',textContent:'Postingan '+(i+1)+' · dicatat jam '+post.time}),
+    el('a',{className:'post',href:post.url,target:'_blank',rel:'noopener',textContent:post.url}),
+    el('div',{className:'row'},
+      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
+      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
+      copy,
+      el('button',{textContent:'Hapus',onclick:()=>{db.posts[today][p.id].splice(i,1);save();render()}})));
+}
 function plats(){
   const today=key(),day=db.posts[today]||{};
   $('plats').replaceChildren(...P.map(p=>{
-    const card=el('div',{className:'card'}),post=day[p.id];
-    card.append(el('strong',{textContent:(post?'✅ ':'⬜ ')+p.name}));
-    if(post){
-      const msg='Postingan '+p.name+' saya: '+post.url;
-      const copy=el('button',{textContent:'Salin link',onclick:()=>navigator.clipboard.writeText(post.url).then(()=>copy.textContent='Tersalin',()=>copy.textContent='Tekan lama link untuk salin')});
-      card.append(el('p',{className:'mute',textContent:'Dicatat jam '+post.time}),
-        el('a',{className:'post',href:post.url,target:'_blank',rel:'noopener',textContent:post.url}),
-        el('div',{className:'row'},
-          el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
-          el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
-          copy,
-          el('button',{textContent:'Hapus',onclick:()=>{delete db.posts[today][p.id];save();render()}})));
-    }else{
-      const input=el('input',{id:'in-'+p.id,type:'url',placeholder:'Tempel link postingan '+p.name});
-      input.setAttribute('aria-label','Link '+p.name);
-      const err=el('p',{className:'err'});
-      const f=el('form',{className:'row',noValidate:true},input,el('button',{className:'main',textContent:'Simpan'}));
-      f.onsubmit=e=>{e.preventDefault();const url=input.value.trim();
-        if(!valid(p,url)){err.textContent='Tempel link lengkap dari '+p.name+', diawali https://';return}
-        const t=new Date();(db.posts[key()]||={})[p.id]={url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')};
-        save();render()};
-      card.append(f,err);
-    }
+    const list=day[p.id]||[];
+    const card=el('div',{className:'card'},el('strong',{textContent:(list.length?'✅ ':'⬜ ')+p.name+(list.length?' · '+list.length+' postingan':'')}));
+    card.append(...list.map((post,i)=>postView(p,post,i,today)));
+    const input=el('input',{id:'in-'+p.id,type:'url',placeholder:(list.length?'Tambah link ':'Tempel link postingan ')+p.name});
+    input.setAttribute('aria-label','Link '+p.name);
+    const err=el('p',{className:'err'});
+    const f=el('form',{className:'row add',noValidate:true},input,el('button',{className:'main',textContent:'Simpan'}));
+    f.onsubmit=e=>{e.preventDefault();const url=input.value.trim();
+      if(!valid(p,url)){err.textContent='Tempel link lengkap dari '+p.name+', diawali https://';return}
+      const d=db.posts[key()]||={},now=d[p.id]||=[];
+      if(now.some(x=>x.url===url)){err.textContent='Link ini sudah dicatat hari ini.';return}
+      const t=new Date();now.push({url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
+      save();render()};
+    card.append(f,err);
     return card;
   }));
 }
@@ -103,9 +108,10 @@ function tasks(){
   }));
 }
 function hist(){
-  const days=Object.keys(db.posts).filter(k=>k!==key()&&Object.keys(db.posts[k]).length).sort().reverse().slice(0,14);
+  const has=k=>P.some(p=>(db.posts[k][p.id]||[]).length);
+  const days=Object.keys(db.posts).filter(k=>k!==key()&&has(k)).sort().reverse().slice(0,14);
   $('hist').replaceChildren(...(days.length?days.map(k=>el('li',{},el('strong',{textContent:nice(k)}),
-    ...P.filter(p=>db.posts[k][p.id]).map(p=>el('a',{className:'post',href:db.posts[k][p.id].url,target:'_blank',rel:'noopener',textContent:p.name+' · '+db.posts[k][p.id].time})))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
+    ...P.flatMap(p=>(db.posts[k][p.id]||[]).map(x=>el('a',{className:'post',href:x.url,target:'_blank',rel:'noopener',textContent:p.name+' · '+x.time}))))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
 }
 let shown=key();
 function render(){status();plats();hist()}
