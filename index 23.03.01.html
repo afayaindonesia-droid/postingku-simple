@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+</head>
+<body>
+<title>PostingKu harian</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2f4fd8">
+<link rel="icon" href="/icon-192.png">
+<style>
+/* layout: satu kolom — status hari ini, 3 platform, tugas, riwayat */
+:root{--bg:#eef1f7;--card:#fff;--fg:#171c2b;--mute:#5d667c;--line:#d5dbe8;--acc:#2f4fd8;--ok:#137a52;--warn:#a34a00;--warnbg:#fff0dd}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0;font-size:1.6rem}h2{font-size:1.05rem;margin:24px 0 8px}
+.mute{color:var(--mute);font-size:.88rem;margin:2px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px}
+#status{font-weight:600}#status.warn{background:var(--warnbg);color:var(--warn)}#status.ok{color:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;flex:1}
+input[type=checkbox]{flex:none;width:20px;height:20px}input[type=time]{flex:none}
+button,.btn{font:inherit;cursor:pointer;background:none;color:var(--acc);border:1px solid var(--line);border-radius:8px;padding:7px 12px;text-decoration:none}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
+ul{list-style:none;padding:0;margin:0}
+a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
+.err{color:var(--warn);font-size:.88rem}
+.item{border-bottom:1px solid var(--line);padding-block:8px}.add{margin-top:10px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:12px;font-size:.88rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+td a{color:var(--acc);overflow-wrap:anywhere}
+@media print{:root{--bg:#fff!important;--card:#fff!important;--fg:#000!important;--mute:#444!important;--line:#999!important;--acc:#00c!important}
+.noprint,#app,#login,#msg,#date{display:none!important}main{max-width:none}tr{break-inside:avoid}}
+.done{text-decoration:line-through;color:var(--mute)}
+</style>
+<main>
+<h1>PostingKu</h1>
+<p class="mute" id="date"></p>
+<p class="err" id="msg" role="alert"></p>
+<p class="card" id="note" role="status" hidden></p>
+<form class="card" id="login" hidden>
+<p><strong>Masuk</strong></p>
+<div class="row"><input type="email" id="email" placeholder="Email" autocomplete="username" aria-label="Email" required></div>
+<div class="row add"><input type="password" id="pass" placeholder="Password" autocomplete="current-password" aria-label="Password" required></div>
+<div class="row add"><button class="main">Masuk</button></div>
+</form>
+<section id="report" hidden>
+<p class="row add noprint"><button id="closerep">Kembali</button></p>
+<h2>Laporan postingan</h2>
+<div class="row noprint"><button id="tabday">Hari ini</button><button id="tabmonth">Bulan ini</button></div>
+<div class="row add noprint" id="range" hidden><label>Dari <input type="date" id="from"></label><label>Sampai <input type="date" id="to"></label></div>
+<p class="mute" id="period"></p>
+<div class="row add noprint"><button class="main" id="pdf">Simpan PDF</button><button id="csv">Unduh tabel (CSV)</button></div>
+<div id="out"></div>
+</section>
+<div id="app" hidden>
+<div class="card" id="status" role="status"></div>
+<p class="row add"><button id="openrep">Lihat laporan</button></p>
+<h2>Upload hari ini</h2>
+<div id="plats"></div>
+<h2>Tugas lain</h2>
+<div class="card">
+<form class="row" id="tform"><input id="tinput" placeholder="Contoh: edit video" aria-label="Tugas baru"><button class="main">Tambah</button></form>
+<ul id="tasks"></ul>
+</div>
+<h2>Riwayat</h2>
+<div class="card"><ul id="hist"></ul></div>
+<h2>Pengingat</h2>
+<div class="card">
+<label class="row">Ingatkan mulai jam <input type="time" id="remind"></label>
+<p class="mute">Peringatan muncul saat aplikasi ini dibuka. Catatan tersimpan online dan sama di HP maupun laptop. Jam pengingat diatur per perangkat.</p>
+</div>
+<p class="row add"><button id="reload">Muat ulang data</button><button id="logout">Keluar</button></p>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+const P=[{id:'x',name:'X',hosts:['x.com','twitter.com']},{id:'tt',name:'TikTok',hosts:['tiktok.com']},{id:'th',name:'Threads',hosts:['threads.net','threads.com']}];
+const sb=window.supabase&&supabase.createClient('https://qpgcivfqxzofvvgsbngy.supabase.co','sb_publishable_4EmPrF9s76-5wN2W_YhfpQ_PSTDw5QA');
+let db={posts:{},tasks:[],remind:'20:00'};
+try{db.remind=JSON.parse(localStorage.getItem('postingku')).remind||'20:00'}catch(e){}
+const $=id=>document.getElementById(id);
+const el=(t,props={},...kids)=>{const n=Object.assign(document.createElement(t),props);n.append(...kids);return n};
+const key=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const nice=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const say=t=>{$('msg').textContent=t||''};
+async function run(q){
+  const {data,error}=await q;
+  if(error){say('Gagal terhubung ke database: '+error.message);return null}
+  say('');return data||[];
+}
+async function load(){
+  const since=new Date(Date.now()-30*864e5).toISOString();
+  const posts=await run(sb.from('posts').select('*').gte('created_at',since).order('created_at'));
+  const todo=await run(sb.from('tasks').select('*').order('created_at'));
+  if(!posts||!todo)return;
+  db.posts={};
+  for(const r of posts){
+    const t=new Date(r.created_at),d=db.posts[key(t)]||={};
+    (d[r.platform]||=[]).push({id:r.id,url:r.url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
+  }
+  db.tasks=todo;
+  render();tasks();
+}
+// pindahkan catatan lama di perangkat ini ke database, sekali saja
+async function migrate(){
+  let old;try{old=JSON.parse(localStorage.getItem('postingku'))}catch(e){}
+  if(!old||old.moved)return;
+  const posts=[];
+  for(const [day,d] of Object.entries(old.posts||{}))for(const [platform,v] of Object.entries(d))for(const x of [].concat(v))
+    posts.push({platform,url:x.url,created_at:new Date(day+'T'+x.time).toISOString()});
+  if(posts.length){if(!await run(sb.from('posts').insert(posts)))return;old.posts={}}
+  const todo=(old.tasks||[]).map(t=>({text:t.text,done:t.done}));
+  if(todo.length&&!await run(sb.from('tasks').insert(todo))){localStorage.setItem('postingku',JSON.stringify(old));return}
+  localStorage.setItem('postingku',JSON.stringify({moved:true,remind:db.remind}));
+}
+const valid=(p,s)=>{try{const u=new URL(s);return u.protocol==='https:'&&p.hosts.some(h=>u.hostname===h||u.hostname.endsWith('.'+h))}catch(e){return false}};
+
+function status(){
+  const day=db.posts[key()]||{},miss=P.filter(p=>!(day[p.id]||[]).length).map(p=>p.name),now=new Date();
+  const late=now.toTimeString().slice(0,5)>=db.remind,s=$('status');
+  s.className='card'+(!miss.length?' ok':late?' warn':'');
+  s.textContent=!miss.length?'Beres! Semua sudah diupload hari ini.':(late?'Sudah lewat jam '+db.remind+'. Belum upload: ':'Belum upload: ')+miss.join(', ');
+  $('date').textContent=nice(key());
+}
+function postView(p,post,i,today){
+  const msg='Postingan '+p.name+' saya: '+post.url;
+  const copy=el('button',{textContent:'Salin link',onclick:()=>navigator.clipboard.writeText(post.url).then(()=>copy.textContent='Tersalin',()=>copy.textContent='Tekan lama link untuk salin')});
+  return el('div',{className:'item'},
+    el('p',{className:'mute',textContent:'Postingan '+(i+1)+' · dicatat jam '+post.time}),
+    el('a',{className:'post',href:post.url,target:'_blank',rel:'noopener',textContent:post.url}),
+    el('div',{className:'row'},
+      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
+      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
+      copy,
+      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('posts').delete().eq('id',post.id)))load()}})));
+}
+function plats(){
+  const today=key(),day=db.posts[today]||{},typed={};
+  for(const p of P){const i=$('in-'+p.id);if(i&&i.value&&!(day[p.id]||[]).some(x=>x.url===i.value.trim()))typed[p.id]=i.value}
+  $('plats').replaceChildren(...P.map(p=>{
+    const list=day[p.id]||[];
+    const card=el('div',{className:'card'},el('strong',{textContent:(list.length?'✅ ':'⬜ ')+p.name+(list.length?' · '+list.length+' postingan':'')}));
+    card.append(...list.map((post,i)=>postView(p,post,i,today)));
+    const input=el('input',{id:'in-'+p.id,type:'url',placeholder:(list.length?'Tambah link ':'Tempel link postingan ')+p.name});
+    input.value=typed[p.id]||'';
+    input.setAttribute('aria-label','Link '+p.name);
+    const err=el('p',{className:'err'});
+    const f=el('form',{className:'row add',noValidate:true},input,el('button',{className:'main',textContent:'Simpan'}));
+    f.onsubmit=async e=>{e.preventDefault();const url=input.value.trim();
+      if(!valid(p,url)){err.textContent='Tempel link lengkap dari '+p.name+', diawali https://';return}
+      const now=(db.posts[key()]||{})[p.id]||[];
+      if(now.some(x=>x.url===url)){err.textContent='Link ini sudah dicatat hari ini.';return}
+      const b=f.querySelector('button');b.disabled=true;
+      if(await run(sb.from('posts').insert({platform:p.id,url})))await load();
+      b.disabled=false};
+    card.append(f,err);
+    return card;
+  }));
+}
+function tasks(){
+  $('tasks').replaceChildren(...db.tasks.map((t,i)=>{
+    const c=el('input',{type:'checkbox',checked:t.done,id:'t'+i,onchange:async()=>{await run(sb.from('tasks').update({done:c.checked}).eq('id',t.id));load()}});
+    return el('li',{className:'row'},c,el('label',{htmlFor:'t'+i,textContent:t.text,className:t.done?'done':''}),
+      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('tasks').delete().eq('id',t.id)))load()}}));
+  }));
+}
+function hist(){
+  const has=k=>P.some(p=>(db.posts[k][p.id]||[]).length);
+  const days=Object.keys(db.posts).filter(k=>k!==key()&&has(k)).sort().reverse().slice(0,14);
+  $('hist').replaceChildren(...(days.length?days.map(k=>el('li',{},el('strong',{textContent:nice(k)}),
+    ...P.flatMap(p=>(db.posts[k][p.id]||[]).map(x=>el('a',{className:'post',href:x.url,target:'_blank',rel:'noopener',textContent:p.name+' · '+x.time}))))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
+}
+let shown=key();
+function render(){status();plats();hist()}
+$('tform').onsubmit=async e=>{e.preventDefault();const v=$('tinput').value.trim();if(!v)return;if(await run(sb.from('tasks').insert({text:v}))){$('tinput').value='';load()}};
+$('remind').value=db.remind;
+$('remind').onchange=e=>{db.remind=e.target.value||'20:00';try{const o=JSON.parse(localStorage.getItem('postingku'))||{};o.remind=db.remind;localStorage.setItem('postingku',JSON.stringify(o))}catch(x){}status()};
+// ---- laporan: satu hari = 00.00 sampai 23.59 waktu perangkat
+let rows=[],days=[],asked=0;
+const hm=t=>String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+const short=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const table=(head,body)=>el('div',{className:'scroll'},el('table',{},
+  el('thead',{},el('tr',{},...head.map(h=>el('th',{textContent:h})))),
+  el('tbody',{},...body.map(r=>el('tr',{},...r.map(c=>el('td',{},c instanceof Node?c:String(c))))))));
+let monthly=false;
+function tab(m){
+  monthly=m;$('from').value=m?key().slice(0,8)+'01':key();$('to').value=key();$('range').hidden=!m;
+  $('tabday').className=m?'':'main';$('tabmonth').className=m?'main':'';
+  $('tabday').setAttribute('aria-pressed',!m);$('tabmonth').setAttribute('aria-pressed',m);
+  report();
+}
+async function report(){
+  const me=++asked,a=$('from').value,b=$('to').value;
+  rows=[];days=[];$('pdf').disabled=$('csv').disabled=true;$('out').replaceChildren();$('period').textContent='';
+  if(!a||!b||a>b){$('period').textContent='Pilih tanggal awal yang tidak melewati tanggal akhir.';return}
+  const start=new Date(a+'T00:00'),end=new Date(b+'T00:00');end.setDate(end.getDate()+1);
+  if(end-start>367*864e5){$('period').textContent='Pilih rentang paling lama satu tahun.';return}
+  $('period').textContent='Memuat...';
+  const all=[];
+  for(let i=0;;i+=1000){
+    const part=await run(sb.from('posts').select('*').gte('created_at',start.toISOString()).lt('created_at',end.toISOString()).order('created_at').range(i,i+999));
+    if(me!==asked)return;
+    if(!part){$('period').textContent='Laporan gagal dimuat.';return}
+    all.push(...part);if(part.length<1000)break;
+  }
+  rows=all.map(r=>{const t=new Date(r.created_at);return{day:key(t),time:hm(t),p:P.find(p=>p.id===r.platform),url:r.url}});
+  const today=key();
+  for(const d=new Date(start);d<end&&key(d)<=today;d.setDate(d.getDate()+1)){
+    const k=key(d),n=P.map(p=>rows.filter(r=>r.day===k&&r.p===p).length);
+    days.push({k,n,total:n.reduce((x,y)=>x+y,0)});
+  }
+  const sum=P.map((p,i)=>days.reduce((x,d)=>x+d.n[i],0));
+  $('period').textContent=!monthly?nice(a)+'. Total '+rows.length+' postingan.':nice(a)+' sampai '+nice(b)+'. Total '+rows.length+' postingan.'+(days.some(d=>d.k===today)?' Hari ini masih berjalan sampai pukul 00.00.':'');
+  $('out').replaceChildren(
+    el('h2',{textContent:monthly?'Rekap per hari':'Rekap hari ini'}),
+    monthly?table(['Tanggal',...P.map(p=>p.name),'Jumlah'],[...days.map(d=>[short(d.k),...d.n,d.total]),['Total',...sum,rows.length]])
+      :table(['Medsos','Jumlah'],[...P.map((p,i)=>[p.name,sum[i]]),['Total',rows.length]]),
+    el('h2',{textContent:'Daftar postingan'}),
+    rows.length?table(['Tanggal','Jam','Medsos','Link'],rows.map(r=>[short(r.day),r.time,r.p.name,el('a',{href:r.url,target:'_blank',rel:'noopener',textContent:r.url})])):el('p',{className:'mute',textContent:'Belum ada postingan di rentang ini.'}));
+  $('pdf').disabled=$('csv').disabled=false;
+}
+function csv(){
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const lines=[['Tanggal','Jam','Medsos','Link'],...rows.map(r=>[r.day,r.time,r.p.name,r.url]),[],
+    ['Tanggal',...P.map(p=>p.name),'Jumlah'],...days.map(d=>[d.k,...d.n,d.total])];
+  const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(q).join(',')).join('\r\n')],{type:'text/csv'})),download:'laporan-'+$('from').value+'-sd-'+$('to').value+'.csv'});
+  document.body.append(a);a.click();a.remove();
+}
+function view(on){$('report').hidden=!on;$('app').hidden=on||!user}
+$('openrep').onclick=()=>{view(true);scrollTo(0,0);tab(false)};
+$('closerep').onclick=()=>view(false);
+$('tabday').onclick=()=>tab(false);$('tabmonth').onclick=()=>tab(true);
+$('from').onchange=$('to').onchange=report;
+$('pdf').onclick=()=>window.print();
+$('csv').onclick=csv;
+// ---- menerima link dari menu Bagikan (Android)
+const note=t=>{$('note').textContent=t;$('note').hidden=!t};
+const pend=v=>{try{if(v===undefined)return localStorage.getItem('postingku-share');v===null?localStorage.removeItem('postingku-share'):localStorage.setItem('postingku-share',v)}catch(e){}return null};
+let shared=null;
+(function(){
+  const q=new URLSearchParams(location.search),raw=['url','text','title'].map(k=>q.get(k)||'').join(' ').trim();
+  if(raw){
+    history.replaceState(null,'',location.pathname);
+    const link=(raw.match(/https:\/\/\S+/g)||[]).find(u=>P.some(p=>valid(p,u)));
+    if(link){shared=link;pend(link)}else note('Yang dibagikan bukan link X, TikTok, atau Threads.');
+  }else shared=pend();
+  if(shared)note('Ada link yang akan disimpan. Masuk dulu kalau diminta.');
+})();
+async function saveShared(){
+  const link=shared;if(!link||!user)return;shared=null;
+  const p=P.find(p=>valid(p,link));
+  if(!p){pend(null);return}
+  const today=(db.posts[key()]||{})[p.id]||[];
+  if(today.some(x=>x.url===link))note('Link ini sudah tercatat hari ini.');
+  else if(await run(sb.from('posts').insert({platform:p.id,url:link}))){await load();note('Tersimpan di '+p.name+'.')}
+  else{shared=link;note('Belum tersimpan. Cek internet, lalu tekan Muat ulang data.');return}
+  pend(null);
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+let user=null;
+async function session(sess){
+  const id=sess?sess.user.id:null;
+  $('login').hidden=!!id;if(!id){$('report').hidden=true;asked++;$('out').replaceChildren()}$('app').hidden=!id||!$('report').hidden;$('date').textContent=nice(key());
+  if(id===user)return;
+  user=id;
+  if(id){await migrate();await load();await saveShared()}else{db.posts={};db.tasks=[];$('plats').replaceChildren();$('tasks').replaceChildren();$('hist').replaceChildren()}
+}
+if(!sb){say('Aplikasi gagal dimuat. Cek internet, lalu muat ulang halaman.')}
+else{
+  sb.auth.onAuthStateChange((e,sess)=>setTimeout(()=>session(sess),0));
+  $('login').onsubmit=async e=>{e.preventDefault();say('');
+    const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
+    if(error)say('Gagal masuk: '+error.message);else $('pass').value=''};
+  $('logout').onclick=()=>sb.auth.signOut();
+  $('reload').onclick=async()=>{await load();await saveShared()};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)load()});
+  setInterval(()=>{if(!user)return;if(key()!==shown){shown=key();load()}else status()},30000);
+}
+</script>
+</body>
+</html>
