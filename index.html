@@ -33,6 +33,14 @@ a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
 <main>
 <h1>PostingKu</h1>
 <p class="mute" id="date"></p>
+<p class="err" id="msg" role="alert"></p>
+<form class="card" id="login" hidden>
+<p><strong>Masuk</strong></p>
+<div class="row"><input type="email" id="email" placeholder="Email" autocomplete="username" aria-label="Email" required></div>
+<div class="row add"><input type="password" id="pass" placeholder="Password" autocomplete="current-password" aria-label="Password" required></div>
+<div class="row add"><button class="main">Masuk</button></div>
+</form>
+<div id="app" hidden>
 <div class="card" id="status" role="status"></div>
 <h2>Upload hari ini</h2>
 <div id="plats"></div>
@@ -46,19 +54,52 @@ a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
 <h2>Pengingat</h2>
 <div class="card">
 <label class="row">Ingatkan mulai jam <input type="time" id="remind"></label>
-<p class="mute">Peringatan muncul saat aplikasi ini dibuka. Data tersimpan hanya di perangkat dan browser ini.</p>
+<p class="mute">Peringatan muncul saat aplikasi ini dibuka. Catatan tersimpan online dan sama di HP maupun laptop. Jam pengingat diatur per perangkat.</p>
+</div>
+<p class="row add"><button id="reload">Muat ulang data</button><button id="logout">Keluar</button></p>
 </div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
 const P=[{id:'x',name:'X',hosts:['x.com','twitter.com']},{id:'tt',name:'TikTok',hosts:['tiktok.com']},{id:'th',name:'Threads',hosts:['threads.net','threads.com']}];
+const sb=window.supabase&&supabase.createClient('https://qpgcivfqxzofvvgsbngy.supabase.co','sb_publishable_4EmPrF9s76-5wN2W_YhfpQ_PSTDw5QA');
 let db={posts:{},tasks:[],remind:'20:00'};
-try{Object.assign(db,JSON.parse(localStorage.getItem('postingku'))||{})}catch(e){}
-for(const d of Object.values(db.posts))for(const k in d)if(!Array.isArray(d[k]))d[k]=[d[k]];
-const save=()=>{try{localStorage.setItem('postingku',JSON.stringify(db))}catch(e){}};
+try{db.remind=JSON.parse(localStorage.getItem('postingku')).remind||'20:00'}catch(e){}
 const $=id=>document.getElementById(id);
 const el=(t,props={},...kids)=>{const n=Object.assign(document.createElement(t),props);n.append(...kids);return n};
 const key=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const nice=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const say=t=>{$('msg').textContent=t||''};
+async function run(q){
+  const {data,error}=await q;
+  if(error){say('Gagal terhubung ke database: '+error.message);return null}
+  say('');return data||[];
+}
+async function load(){
+  const since=new Date(Date.now()-30*864e5).toISOString();
+  const posts=await run(sb.from('posts').select('*').gte('created_at',since).order('created_at'));
+  const todo=await run(sb.from('tasks').select('*').order('created_at'));
+  if(!posts||!todo)return;
+  db.posts={};
+  for(const r of posts){
+    const t=new Date(r.created_at),d=db.posts[key(t)]||={};
+    (d[r.platform]||=[]).push({id:r.id,url:r.url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
+  }
+  db.tasks=todo;
+  render();tasks();
+}
+// pindahkan catatan lama di perangkat ini ke database, sekali saja
+async function migrate(){
+  let old;try{old=JSON.parse(localStorage.getItem('postingku'))}catch(e){}
+  if(!old||old.moved)return;
+  const posts=[];
+  for(const [day,d] of Object.entries(old.posts||{}))for(const [platform,v] of Object.entries(d))for(const x of [].concat(v))
+    posts.push({platform,url:x.url,created_at:new Date(day+'T'+x.time).toISOString()});
+  if(posts.length){if(!await run(sb.from('posts').insert(posts)))return;old.posts={}}
+  const todo=(old.tasks||[]).map(t=>({text:t.text,done:t.done}));
+  if(todo.length&&!await run(sb.from('tasks').insert(todo))){localStorage.setItem('postingku',JSON.stringify(old));return}
+  localStorage.setItem('postingku',JSON.stringify({moved:true,remind:db.remind}));
+}
 const valid=(p,s)=>{try{const u=new URL(s);return u.protocol==='https:'&&p.hosts.some(h=>u.hostname===h||u.hostname.endsWith('.'+h))}catch(e){return false}};
 
 function status(){
@@ -78,33 +119,36 @@ function postView(p,post,i,today){
       el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
       el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
       copy,
-      el('button',{textContent:'Hapus',onclick:()=>{db.posts[today][p.id].splice(i,1);save();render()}})));
+      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('posts').delete().eq('id',post.id)))load()}})));
 }
 function plats(){
-  const today=key(),day=db.posts[today]||{};
+  const today=key(),day=db.posts[today]||{},typed={};
+  for(const p of P){const i=$('in-'+p.id);if(i&&i.value&&!(day[p.id]||[]).some(x=>x.url===i.value.trim()))typed[p.id]=i.value}
   $('plats').replaceChildren(...P.map(p=>{
     const list=day[p.id]||[];
     const card=el('div',{className:'card'},el('strong',{textContent:(list.length?'✅ ':'⬜ ')+p.name+(list.length?' · '+list.length+' postingan':'')}));
     card.append(...list.map((post,i)=>postView(p,post,i,today)));
     const input=el('input',{id:'in-'+p.id,type:'url',placeholder:(list.length?'Tambah link ':'Tempel link postingan ')+p.name});
+    input.value=typed[p.id]||'';
     input.setAttribute('aria-label','Link '+p.name);
     const err=el('p',{className:'err'});
     const f=el('form',{className:'row add',noValidate:true},input,el('button',{className:'main',textContent:'Simpan'}));
-    f.onsubmit=e=>{e.preventDefault();const url=input.value.trim();
+    f.onsubmit=async e=>{e.preventDefault();const url=input.value.trim();
       if(!valid(p,url)){err.textContent='Tempel link lengkap dari '+p.name+', diawali https://';return}
-      const d=db.posts[key()]||={},now=d[p.id]||=[];
+      const now=(db.posts[key()]||{})[p.id]||[];
       if(now.some(x=>x.url===url)){err.textContent='Link ini sudah dicatat hari ini.';return}
-      const t=new Date();now.push({url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
-      save();render()};
+      const b=f.querySelector('button');b.disabled=true;
+      if(await run(sb.from('posts').insert({platform:p.id,url})))await load();
+      b.disabled=false};
     card.append(f,err);
     return card;
   }));
 }
 function tasks(){
   $('tasks').replaceChildren(...db.tasks.map((t,i)=>{
-    const c=el('input',{type:'checkbox',checked:t.done,id:'t'+i,onchange:()=>{t.done=c.checked;save();tasks()}});
+    const c=el('input',{type:'checkbox',checked:t.done,id:'t'+i,onchange:async()=>{await run(sb.from('tasks').update({done:c.checked}).eq('id',t.id));load()}});
     return el('li',{className:'row'},c,el('label',{htmlFor:'t'+i,textContent:t.text,className:t.done?'done':''}),
-      el('button',{textContent:'Hapus',onclick:()=>{db.tasks.splice(i,1);save();tasks()}}));
+      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('tasks').delete().eq('id',t.id)))load()}}));
   }));
 }
 function hist(){
@@ -115,11 +159,28 @@ function hist(){
 }
 let shown=key();
 function render(){status();plats();hist()}
-$('tform').onsubmit=e=>{e.preventDefault();const v=$('tinput').value.trim();if(!v)return;db.tasks.push({text:v,done:false});$('tinput').value='';save();tasks()};
+$('tform').onsubmit=async e=>{e.preventDefault();const v=$('tinput').value.trim();if(!v)return;if(await run(sb.from('tasks').insert({text:v}))){$('tinput').value='';load()}};
 $('remind').value=db.remind;
-$('remind').onchange=e=>{db.remind=e.target.value||'20:00';save();status()};
-render();tasks();
-setInterval(()=>{if(key()!==shown){shown=key();render()}else status()},30000);
+$('remind').onchange=e=>{db.remind=e.target.value||'20:00';try{const o=JSON.parse(localStorage.getItem('postingku'))||{};o.remind=db.remind;localStorage.setItem('postingku',JSON.stringify(o))}catch(x){}status()};
+let user=null;
+async function session(sess){
+  const id=sess?sess.user.id:null;
+  $('login').hidden=!!id;$('app').hidden=!id;$('date').textContent=nice(key());
+  if(id===user)return;
+  user=id;
+  if(id){await migrate();await load()}else{db.posts={};db.tasks=[];$('plats').replaceChildren();$('tasks').replaceChildren();$('hist').replaceChildren()}
+}
+if(!sb){say('Aplikasi gagal dimuat. Cek internet, lalu muat ulang halaman.')}
+else{
+  sb.auth.onAuthStateChange((e,sess)=>setTimeout(()=>session(sess),0));
+  $('login').onsubmit=async e=>{e.preventDefault();say('');
+    const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
+    if(error)say('Gagal masuk: '+error.message);else $('pass').value=''};
+  $('logout').onclick=()=>sb.auth.signOut();
+  $('reload').onclick=load;
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)load()});
+  setInterval(()=>{if(!user)return;if(key()!==shown){shown=key();load()}else status()},30000);
+}
 </script>
 </body>
 </html>
