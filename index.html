@@ -7,6 +7,9 @@
 </head>
 <body>
 <title>PostingKu harian</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2f4fd8">
+<link rel="icon" href="/icon-192.png">
 <style>
 /* layout: satu kolom — status hari ini, 3 platform, tugas, riwayat */
 :root{--bg:#eef1f7;--card:#fff;--fg:#171c2b;--mute:#5d667c;--line:#d5dbe8;--acc:#2f4fd8;--ok:#137a52;--warn:#a34a00;--warnbg:#fff0dd}
@@ -39,6 +42,7 @@ td a{color:var(--acc);overflow-wrap:anywhere}
 <h1>PostingKu</h1>
 <p class="mute" id="date"></p>
 <p class="err" id="msg" role="alert"></p>
+<p class="card" id="note" role="status" hidden></p>
 <form class="card" id="login" hidden>
 <p><strong>Masuk</strong></p>
 <div class="row"><input type="email" id="email" placeholder="Email" autocomplete="username" aria-label="Email" required></div>
@@ -235,13 +239,37 @@ $('tabday').onclick=()=>tab(false);$('tabmonth').onclick=()=>tab(true);
 $('from').onchange=$('to').onchange=report;
 $('pdf').onclick=()=>window.print();
 $('csv').onclick=csv;
+// ---- menerima link dari menu Bagikan (Android)
+const note=t=>{$('note').textContent=t;$('note').hidden=!t};
+const pend=v=>{try{if(v===undefined)return localStorage.getItem('postingku-share');v===null?localStorage.removeItem('postingku-share'):localStorage.setItem('postingku-share',v)}catch(e){}return null};
+let shared=null;
+(function(){
+  const q=new URLSearchParams(location.search),raw=['url','text','title'].map(k=>q.get(k)||'').join(' ').trim();
+  if(raw){
+    history.replaceState(null,'',location.pathname);
+    const link=(raw.match(/https:\/\/\S+/g)||[]).find(u=>P.some(p=>valid(p,u)));
+    if(link){shared=link;pend(link)}else note('Yang dibagikan bukan link X, TikTok, atau Threads.');
+  }else shared=pend();
+  if(shared)note('Ada link yang akan disimpan. Masuk dulu kalau diminta.');
+})();
+async function saveShared(){
+  const link=shared;if(!link||!user)return;shared=null;
+  const p=P.find(p=>valid(p,link));
+  if(!p){pend(null);return}
+  const today=(db.posts[key()]||{})[p.id]||[];
+  if(today.some(x=>x.url===link))note('Link ini sudah tercatat hari ini.');
+  else if(await run(sb.from('posts').insert({platform:p.id,url:link}))){await load();note('Tersimpan di '+p.name+'.')}
+  else{shared=link;note('Belum tersimpan. Cek internet, lalu tekan Muat ulang data.');return}
+  pend(null);
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let user=null;
 async function session(sess){
   const id=sess?sess.user.id:null;
   $('login').hidden=!!id;if(!id){$('report').hidden=true;asked++;$('out').replaceChildren()}$('app').hidden=!id||!$('report').hidden;$('date').textContent=nice(key());
   if(id===user)return;
   user=id;
-  if(id){await migrate();await load()}else{db.posts={};db.tasks=[];$('plats').replaceChildren();$('tasks').replaceChildren();$('hist').replaceChildren()}
+  if(id){await migrate();await load();await saveShared()}else{db.posts={};db.tasks=[];$('plats').replaceChildren();$('tasks').replaceChildren();$('hist').replaceChildren()}
 }
 if(!sb){say('Aplikasi gagal dimuat. Cek internet, lalu muat ulang halaman.')}
 else{
@@ -250,7 +278,7 @@ else{
     const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
     if(error)say('Gagal masuk: '+error.message);else $('pass').value=''};
   $('logout').onclick=()=>sb.auth.signOut();
-  $('reload').onclick=load;
+  $('reload').onclick=async()=>{await load();await saveShared()};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)load()});
   setInterval(()=>{if(!user)return;if(key()!==shown){shown=key();load()}else status()},30000);
 }
