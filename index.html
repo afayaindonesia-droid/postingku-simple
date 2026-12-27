@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0}</style>
-</head>
-<body>
 <title>PostingKu harian</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#2f4fd8">
 <link rel="icon" href="/icon-192.png">
+</head>
+<body>
 <style>
 /* layout: satu kolom — status hari ini, 3 platform, tugas, riwayat */
 :root{--bg:#eef1f7;--card:#fff;--fg:#171c2b;--mute:#5d667c;--line:#d5dbe8;--acc:#2f4fd8;--ok:#137a52;--warn:#a34a00;--warnbg:#fff0dd}
@@ -61,6 +61,7 @@ td a{color:var(--acc);overflow-wrap:anywhere}
 <div id="app" hidden>
 <div class="card" id="status" role="status"></div>
 <p class="row add"><button id="openrep">Lihat laporan</button></p>
+<p class="row add"><button class="main" id="paste">Tempel &amp; simpan</button></p>
 <h2>Upload hari ini</h2>
 <div id="plats"></div>
 <h2>Tugas lain</h2>
@@ -262,6 +263,15 @@ async function saveShared(){
   else{shared=link;note('Belum tersimpan. Cek internet, lalu tekan Muat ulang data.');return}
   pend(null);
 }
+$('paste').onclick=async()=>{
+  let raw;
+  try{raw=await navigator.clipboard.readText()}catch(e){note('Browser tidak mengizinkan membaca salinan. Izinkan akses papan klip, atau tempel di kotak medsos.');return}
+  const link=(raw.match(/https:\/\/\S+/g)||[]).find(u=>P.some(p=>valid(p,u)));
+  if(!link){note('Belum ada link X, TikTok, atau Threads yang disalin.');return}
+  shared=link;pend(link);
+  const b=$('paste');b.disabled=true;await load();await saveShared();b.disabled=false;
+  $('note').scrollIntoView({block:'nearest'});
+};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let user=null;
 async function session(sess){
