@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+</head>
+<body>
+<title>PostingKu harian</title>
+<style>
+/* layout: satu kolom — status hari ini, 3 platform, tugas, riwayat */
+:root{--bg:#eef1f7;--card:#fff;--fg:#171c2b;--mute:#5d667c;--line:#d5dbe8;--acc:#2f4fd8;--ok:#137a52;--warn:#a34a00;--warnbg:#fff0dd}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0;font-size:1.6rem}h2{font-size:1.05rem;margin:24px 0 8px}
+.mute{color:var(--mute);font-size:.88rem;margin:2px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px}
+#status{font-weight:600}#status.warn{background:var(--warnbg);color:var(--warn)}#status.ok{color:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;flex:1}
+input[type=checkbox]{flex:none;width:20px;height:20px}input[type=time]{flex:none}
+button,.btn{font:inherit;cursor:pointer;background:none;color:var(--acc);border:1px solid var(--line);border-radius:8px;padding:7px 12px;text-decoration:none}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
+ul{list-style:none;padding:0;margin:0}
+a.post{color:var(--acc);overflow-wrap:anywhere;display:block;margin:4px 0 8px}
+.err{color:var(--warn);font-size:.88rem}
+.done{text-decoration:line-through;color:var(--mute)}
+</style>
+<main>
+<h1>PostingKu</h1>
+<p class="mute" id="date"></p>
+<div class="card" id="status" role="status"></div>
+<h2>Upload hari ini</h2>
+<div id="plats"></div>
+<h2>Tugas lain</h2>
+<div class="card">
+<form class="row" id="tform"><input id="tinput" placeholder="Contoh: edit video" aria-label="Tugas baru"><button class="main">Tambah</button></form>
+<ul id="tasks"></ul>
+</div>
+<h2>Riwayat</h2>
+<div class="card"><ul id="hist"></ul></div>
+<h2>Pengingat</h2>
+<div class="card">
+<label class="row">Ingatkan mulai jam <input type="time" id="remind"></label>
+<p class="mute">Peringatan muncul saat aplikasi ini dibuka. Data tersimpan hanya di perangkat dan browser ini.</p>
+</div>
+</main>
+<script>
+const P=[{id:'x',name:'X',hosts:['x.com','twitter.com']},{id:'tt',name:'TikTok',hosts:['tiktok.com']},{id:'th',name:'Threads',hosts:['threads.net','threads.com']}];
+let db={posts:{},tasks:[],remind:'20:00'};
+try{Object.assign(db,JSON.parse(localStorage.getItem('postingku'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('postingku',JSON.stringify(db))}catch(e){}};
+const $=id=>document.getElementById(id);
+const el=(t,props={},...kids)=>{const n=Object.assign(document.createElement(t),props);n.append(...kids);return n};
+const key=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const nice=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const valid=(p,s)=>{try{const u=new URL(s);return u.protocol==='https:'&&p.hosts.some(h=>u.hostname===h||u.hostname.endsWith('.'+h))}catch(e){return false}};
+
+function status(){
+  const day=db.posts[key()]||{},miss=P.filter(p=>!day[p.id]).map(p=>p.name),now=new Date();
+  const late=now.toTimeString().slice(0,5)>=db.remind,s=$('status');
+  s.className='card'+(!miss.length?' ok':late?' warn':'');
+  s.textContent=!miss.length?'Beres! Semua sudah diupload hari ini.':(late?'Sudah lewat jam '+db.remind+'. Belum upload: ':'Belum upload: ')+miss.join(', ');
+  $('date').textContent=nice(key());
+}
+function plats(){
+  const today=key(),day=db.posts[today]||{};
+  $('plats').replaceChildren(...P.map(p=>{
+    const card=el('div',{className:'card'}),post=day[p.id];
+    card.append(el('strong',{textContent:(post?'✅ ':'⬜ ')+p.name}));
+    if(post){
+      const msg='Postingan '+p.name+' saya: '+post.url;
+      const copy=el('button',{textContent:'Salin link',onclick:()=>navigator.clipboard.writeText(post.url).then(()=>copy.textContent='Tersalin',()=>copy.textContent='Tekan lama link untuk salin')});
+      card.append(el('p',{className:'mute',textContent:'Dicatat jam '+post.time}),
+        el('a',{className:'post',href:post.url,target:'_blank',rel:'noopener',textContent:post.url}),
+        el('div',{className:'row'},
+          el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
+          el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
+          copy,
+          el('button',{textContent:'Hapus',onclick:()=>{delete db.posts[today][p.id];save();render()}})));
+    }else{
+      const input=el('input',{id:'in-'+p.id,type:'url',placeholder:'Tempel link postingan '+p.name});
+      input.setAttribute('aria-label','Link '+p.name);
+      const err=el('p',{className:'err'});
+      const f=el('form',{className:'row',noValidate:true},input,el('button',{className:'main',textContent:'Simpan'}));
+      f.onsubmit=e=>{e.preventDefault();const url=input.value.trim();
+        if(!valid(p,url)){err.textContent='Tempel link lengkap dari '+p.name+', diawali https://';return}
+        const t=new Date();(db.posts[key()]||={})[p.id]={url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')};
+        save();render()};
+      card.append(f,err);
+    }
+    return card;
+  }));
+}
+function tasks(){
+  $('tasks').replaceChildren(...db.tasks.map((t,i)=>{
+    const c=el('input',{type:'checkbox',checked:t.done,id:'t'+i,onchange:()=>{t.done=c.checked;save();tasks()}});
+    return el('li',{className:'row'},c,el('label',{htmlFor:'t'+i,textContent:t.text,className:t.done?'done':''}),
+      el('button',{textContent:'Hapus',onclick:()=>{db.tasks.splice(i,1);save();tasks()}}));
+  }));
+}
+function hist(){
+  const days=Object.keys(db.posts).filter(k=>k!==key()&&Object.keys(db.posts[k]).length).sort().reverse().slice(0,14);
+  $('hist').replaceChildren(...(days.length?days.map(k=>el('li',{},el('strong',{textContent:nice(k)}),
+    ...P.filter(p=>db.posts[k][p.id]).map(p=>el('a',{className:'post',href:db.posts[k][p.id].url,target:'_blank',rel:'noopener',textContent:p.name+' · '+db.posts[k][p.id].time})))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
+}
+let shown=key();
+function render(){status();plats();hist()}
+$('tform').onsubmit=e=>{e.preventDefault();const v=$('tinput').value.trim();if(!v)return;db.tasks.push({text:v,done:false});$('tinput').value='';save();tasks()};
+$('remind').value=db.remind;
+$('remind').onchange=e=>{db.remind=e.target.value||'20:00';save();status()};
+render();tasks();
+setInterval(()=>{if(key()!==shown){shown=key();render()}else status()},30000);
+</script>
+</body>
+</html>
