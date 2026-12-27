@@ -12,7 +12,7 @@
 :root{--bg:#eef1f7;--card:#fff;--fg:#171c2b;--mute:#5d667c;--line:#d5dbe8;--acc:#2f4fd8;--ok:#137a52;--warn:#a34a00;--warnbg:#fff0dd}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#10131c;--card:#191e2b;--fg:#e9ecf5;--mute:#9aa3ba;--line:#2e3548;--acc:#93a6ff;--ok:#55cf9c;--warn:#ffb46b;--warnbg:#33230f;color-scheme:dark}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{margin:0;font-size:1.6rem}h2{font-size:1.05rem;margin:24px 0 8px}
@@ -48,7 +48,8 @@ td a{color:var(--acc);overflow-wrap:anywhere}
 <section id="report" hidden>
 <p class="row add noprint"><button id="closerep">Kembali</button></p>
 <h2>Laporan postingan</h2>
-<div class="row noprint"><label>Dari <input type="date" id="from"></label><label>Sampai <input type="date" id="to"></label></div>
+<div class="row noprint"><button id="tabday">Hari ini</button><button id="tabmonth">Bulan ini</button></div>
+<div class="row add noprint" id="range" hidden><label>Dari <input type="date" id="from"></label><label>Sampai <input type="date" id="to"></label></div>
 <p class="mute" id="period"></p>
 <div class="row add noprint"><button class="main" id="pdf">Simpan PDF</button><button id="csv">Unduh tabel (CSV)</button></div>
 <div id="out"></div>
@@ -183,6 +184,13 @@ const short=k=>new Date(k+'T00:00').toLocaleDateString('id-ID',{weekday:'short',
 const table=(head,body)=>el('div',{className:'scroll'},el('table',{},
   el('thead',{},el('tr',{},...head.map(h=>el('th',{textContent:h})))),
   el('tbody',{},...body.map(r=>el('tr',{},...r.map(c=>el('td',{},c instanceof Node?c:String(c))))))));
+let monthly=false;
+function tab(m){
+  monthly=m;$('from').value=m?key().slice(0,8)+'01':key();$('to').value=key();$('range').hidden=!m;
+  $('tabday').className=m?'':'main';$('tabmonth').className=m?'main':'';
+  $('tabday').setAttribute('aria-pressed',!m);$('tabmonth').setAttribute('aria-pressed',m);
+  report();
+}
 async function report(){
   const me=++asked,a=$('from').value,b=$('to').value;
   rows=[];days=[];$('pdf').disabled=$('csv').disabled=true;$('out').replaceChildren();$('period').textContent='';
@@ -204,10 +212,11 @@ async function report(){
     days.push({k,n,total:n.reduce((x,y)=>x+y,0)});
   }
   const sum=P.map((p,i)=>days.reduce((x,d)=>x+d.n[i],0));
-  $('period').textContent=nice(a)+' sampai '+nice(b)+'. Total '+rows.length+' postingan.'+(days.some(d=>d.k===today)?' Hari ini masih berjalan sampai pukul 00.00.':'');
+  $('period').textContent=!monthly?nice(a)+'. Total '+rows.length+' postingan.':nice(a)+' sampai '+nice(b)+'. Total '+rows.length+' postingan.'+(days.some(d=>d.k===today)?' Hari ini masih berjalan sampai pukul 00.00.':'');
   $('out').replaceChildren(
-    el('h2',{textContent:'Rekap per hari'}),
-    table(['Tanggal',...P.map(p=>p.name),'Jumlah'],[...days.map(d=>[short(d.k),...d.n,d.total]),['Total',...sum,rows.length]]),
+    el('h2',{textContent:monthly?'Rekap per hari':'Rekap hari ini'}),
+    monthly?table(['Tanggal',...P.map(p=>p.name),'Jumlah'],[...days.map(d=>[short(d.k),...d.n,d.total]),['Total',...sum,rows.length]])
+      :table(['Medsos','Jumlah'],[...P.map((p,i)=>[p.name,sum[i]]),['Total',rows.length]]),
     el('h2',{textContent:'Daftar postingan'}),
     rows.length?table(['Tanggal','Jam','Medsos','Link'],rows.map(r=>[short(r.day),r.time,r.p.name,el('a',{href:r.url,target:'_blank',rel:'noopener',textContent:r.url})])):el('p',{className:'mute',textContent:'Belum ada postingan di rentang ini.'}));
   $('pdf').disabled=$('csv').disabled=false;
@@ -220,8 +229,9 @@ function csv(){
   document.body.append(a);a.click();a.remove();
 }
 function view(on){$('report').hidden=!on;$('app').hidden=on||!user}
-$('openrep').onclick=()=>{$('from').value=key().slice(0,8)+'01';$('to').value=key();view(true);scrollTo(0,0);report()};
+$('openrep').onclick=()=>{view(true);scrollTo(0,0);tab(false)};
 $('closerep').onclick=()=>view(false);
+$('tabday').onclick=()=>tab(false);$('tabmonth').onclick=()=>tab(true);
 $('from').onchange=$('to').onchange=report;
 $('pdf').onclick=()=>window.print();
 $('csv').onclick=csv;
