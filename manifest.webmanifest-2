@@ -1,0 +1,37 @@
+{
+ "name": "PostingKu",
+ "short_name": "PostingKu",
+ "start_url": "/",
+ "display": "standalone",
+ "background_color": "#eef1f7",
+ "theme_color": "#2f4fd8",
+ "icons": [
+  {
+   "src": "/logo-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/logo-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/logo-bulat-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "share_target": {
+  "action": "/",
+  "method": "GET",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "url"
+  }
+ }
+}
