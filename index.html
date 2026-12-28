@@ -62,6 +62,7 @@ td a{color:var(--acc);overflow-wrap:anywhere}
 <div class="card" id="status" role="status"></div>
 <p class="row add"><button id="openrep">Lihat laporan</button></p>
 <p class="row add"><button class="main" id="paste">Tempel &amp; simpan</button></p>
+<p class="row add"><a class="btn" id="recap" target="_blank" rel="noopener" hidden>Kirim rekap hari ini ke WA</a></p>
 <h2>Upload hari ini</h2>
 <div id="plats"></div>
 <h2>Tugas lain</h2>
@@ -103,7 +104,7 @@ async function load(){
   db.posts={};
   for(const r of posts){
     const t=new Date(r.created_at),d=db.posts[key(t)]||={};
-    (d[r.platform]||=[]).push({id:r.id,url:r.url,time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
+    (d[r.platform]||=[]).push({id:r.id,url:r.url,title:r.title||'',time:String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')});
   }
   db.tasks=todo;
   render();tasks();
@@ -130,19 +131,42 @@ function status(){
   $('date').textContent=nice(key());
 }
 function postView(p,post,i,today){
-  const msg='Postingan '+p.name+' saya: '+post.url;
+  const msg=(post.title||'Postingan '+p.name+' saya')+': '+post.url;
+  const edit=titleForm(post);
   const copy=el('button',{textContent:'Salin link',onclick:()=>navigator.clipboard.writeText(post.url).then(()=>copy.textContent='Tersalin',()=>copy.textContent='Tekan lama link untuk salin')});
   return el('div',{className:'item'},
     el('p',{className:'mute',textContent:'Postingan '+(i+1)+' · dicatat jam '+post.time}),
+    el('strong',{textContent:post.title}),
     el('a',{className:'post',href:post.url,target:'_blank',rel:'noopener',textContent:post.url}),
     el('div',{className:'row'},
       el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share WA',href:'https://wa.me/?text='+encodeURIComponent(msg)}),
-      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent('Postingan '+p.name+' saya')}),
+      el('a',{className:'btn',target:'_blank',rel:'noopener',textContent:'Share Telegram',href:'https://t.me/share/url?url='+encodeURIComponent(post.url)+'&text='+encodeURIComponent(post.title||'Postingan '+p.name+' saya')}),
       copy,
-      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('posts').delete().eq('id',post.id)))load()}})));
+      el('button',{textContent:post.title?'Ubah judul':'Beri judul',onclick:()=>{edit.hidden=!edit.hidden;if(!edit.hidden)edit.firstChild.focus()}}),
+      el('button',{textContent:'Hapus',onclick:async()=>{if(await run(sb.from('posts').delete().eq('id',post.id)))load()}})),
+    edit);
+}
+function titleForm(post){
+  const input=el('input',{id:'title-'+post.id,value:post.title,maxLength:100,placeholder:'Judul singkat'});
+  input.setAttribute('aria-label','Judul postingan');
+  const f=el('form',{className:'row add',hidden:true},input,el('button',{className:'main',textContent:'Simpan judul'}));
+  f.onsubmit=async e=>{e.preventDefault();if(await run(sb.from('posts').update({title:input.value.trim()}).eq('id',post.id)))load()};
+  return f;
+}
+// rekap hari ini untuk dikirim ke WA
+function recap(){
+  const day=db.posts[key()]||{},n=P.reduce((x,p)=>x+(day[p.id]||[]).length,0);
+  const lines=['Rekap postingan '+nice(key()),'Total: '+n];
+  for(const p of P){
+    const list=day[p.id]||[];lines.push('',p.name+': '+list.length);
+    list.forEach((x,i)=>lines.push((i+1)+'. '+(x.title?x.title+' - ':'')+'('+x.time+') '+x.url));
+  }
+  $('recap').href='https://wa.me/?text='+encodeURIComponent(lines.join('\n'));
+  $('recap').hidden=!n;
 }
 function plats(){
   const today=key(),day=db.posts[today]||{},typed={};
+  recap();
   for(const p of P){const i=$('in-'+p.id);if(i&&i.value&&!(day[p.id]||[]).some(x=>x.url===i.value.trim()))typed[p.id]=i.value}
   $('plats').replaceChildren(...P.map(p=>{
     const list=day[p.id]||[];
@@ -175,7 +199,7 @@ function hist(){
   const has=k=>P.some(p=>(db.posts[k][p.id]||[]).length);
   const days=Object.keys(db.posts).filter(k=>k!==key()&&has(k)).sort().reverse().slice(0,14);
   $('hist').replaceChildren(...(days.length?days.map(k=>el('li',{},el('strong',{textContent:nice(k)}),
-    ...P.flatMap(p=>(db.posts[k][p.id]||[]).map(x=>el('a',{className:'post',href:x.url,target:'_blank',rel:'noopener',textContent:p.name+' · '+x.time}))))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
+    ...P.flatMap(p=>(db.posts[k][p.id]||[]).map(x=>el('a',{className:'post',href:x.url,target:'_blank',rel:'noopener',textContent:p.name+' · '+x.time+(x.title?' · '+x.title:'')}))))):[el('li',{className:'mute',textContent:'Belum ada. Postingan hari sebelumnya akan muncul di sini.'})]));
 }
 let shown=key();
 function render(){status();plats();hist()}
@@ -210,7 +234,7 @@ async function report(){
     if(!part){$('period').textContent='Laporan gagal dimuat.';return}
     all.push(...part);if(part.length<1000)break;
   }
-  rows=all.map(r=>{const t=new Date(r.created_at);return{day:key(t),time:hm(t),p:P.find(p=>p.id===r.platform),url:r.url}});
+  rows=all.map(r=>{const t=new Date(r.created_at);return{day:key(t),time:hm(t),p:P.find(p=>p.id===r.platform),url:r.url,title:r.title||''}});
   const today=key();
   for(const d=new Date(start);d<end&&key(d)<=today;d.setDate(d.getDate()+1)){
     const k=key(d),n=P.map(p=>rows.filter(r=>r.day===k&&r.p===p).length);
@@ -223,12 +247,12 @@ async function report(){
     monthly?table(['Tanggal',...P.map(p=>p.name),'Jumlah'],[...days.map(d=>[short(d.k),...d.n,d.total]),['Total',...sum,rows.length]])
       :table(['Medsos','Jumlah'],[...P.map((p,i)=>[p.name,sum[i]]),['Total',rows.length]]),
     el('h2',{textContent:'Daftar postingan'}),
-    rows.length?table(['Tanggal','Jam','Medsos','Link'],rows.map(r=>[short(r.day),r.time,r.p.name,el('a',{href:r.url,target:'_blank',rel:'noopener',textContent:r.url})])):el('p',{className:'mute',textContent:'Belum ada postingan di rentang ini.'}));
+    rows.length?table(['Tanggal','Jam','Medsos','Judul','Link'],rows.map(r=>[short(r.day),r.time,r.p.name,r.title,el('a',{href:r.url,target:'_blank',rel:'noopener',textContent:r.url})])):el('p',{className:'mute',textContent:'Belum ada postingan di rentang ini.'}));
   $('pdf').disabled=$('csv').disabled=false;
 }
 function csv(){
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const lines=[['Tanggal','Jam','Medsos','Link'],...rows.map(r=>[r.day,r.time,r.p.name,r.url]),[],
+  const lines=[['Tanggal','Jam','Medsos','Judul','Link'],...rows.map(r=>[r.day,r.time,r.p.name,r.title,r.url]),[],
     ['Tanggal',...P.map(p=>p.name),'Jumlah'],...days.map(d=>[d.k,...d.n,d.total])];
   const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(q).join(',')).join('\r\n')],{type:'text/csv'})),download:'laporan-'+$('from').value+'-sd-'+$('to').value+'.csv'});
   document.body.append(a);a.click();a.remove();
