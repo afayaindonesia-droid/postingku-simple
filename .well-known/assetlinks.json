@@ -1,9 +1,10 @@
-	
-0	
-relation	
-0	"delegate_permission/common.handle_all_urls"
-target	
-namespace	"android_app"
-package_name	"com.kopralai.app"
-sha256_cert_fingerprints	
-0	"34:BC:A9:D1:90:B5:0B:2A:86:3C:91:6D:7C:72:AD:78:5F:8E:2B:D8:3D:AF:E1:CD:BA:0F:4E:61:66:94:CF:D0"
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.kopralai.app",
+      "sha256_cert_fingerprints": ["34:BC:A9:D1:90:B5:0B:2A:86:3C:91:6D:7C:72:AD:78:5F:8E:2B:D8:3D:AF:E1:CD:BA:0F:4E:61:66:94:CF:D0"]
+    }
+  }
+]
