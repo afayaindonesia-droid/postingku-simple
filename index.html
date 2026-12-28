@@ -36,6 +36,7 @@ th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
 td a{color:var(--acc);overflow-wrap:anywhere}
 @media print{:root{--bg:#fff!important;--card:#fff!important;--fg:#000!important;--mute:#444!important;--line:#999!important;--acc:#00c!important}
 .noprint,#app,#login,#msg,#date{display:none!important}main{max-width:none}tr{break-inside:avoid}}
+.recaps{display:grid;gap:8px;margin-top:10px}.recaps>*{text-align:center}button:disabled{opacity:.5;cursor:default}
 .done{text-decoration:line-through;color:var(--mute)}
 </style>
 <main>
@@ -62,7 +63,8 @@ td a{color:var(--acc);overflow-wrap:anywhere}
 <div class="card" id="status" role="status"></div>
 <p class="row add"><button id="openrep">Lihat laporan</button></p>
 <p class="row add"><button class="main" id="paste">Tempel &amp; simpan</button></p>
-<p class="row add"><a class="btn" id="recap" target="_blank" rel="noopener" hidden>Kirim rekap hari ini ke WA</a></p>
+<div class="recaps" id="recaps"></div>
+<p class="row add"><a class="btn" id="recap" target="_blank" rel="noopener" hidden>Rekap semua medsos ke WA</a></p>
 <h2>Upload hari ini</h2>
 <div id="plats"></div>
 <h2>Tugas lain</h2>
@@ -163,6 +165,12 @@ function recap(){
   }
   $('recap').href='https://wa.me/?text='+encodeURIComponent(lines.join('\n'));
   $('recap').hidden=!n;
+  $('recaps').replaceChildren(...P.map(p=>{
+    const list=day[p.id]||[],label='Rekap '+p.name+' hari ini ke WA';
+    if(!list.length)return el('button',{disabled:true,textContent:label+' (belum ada)'});
+    const text=['Rekap '+p.name+' '+nice(key()),'Total: '+list.length,'',...list.map((x,i)=>(i+1)+'. '+(x.title?x.title+' - ':'')+'('+x.time+') '+x.url)].join('\n');
+    return el('a',{className:'btn recap-one',target:'_blank',rel:'noopener',textContent:label+' ('+list.length+')',href:'https://wa.me/?text='+encodeURIComponent(text)});
+  }));
 }
 function plats(){
   const today=key(),day=db.posts[today]||{},typed={};
@@ -172,10 +180,6 @@ function plats(){
     const list=day[p.id]||[];
     const card=el('div',{className:'card'},el('strong',{textContent:(list.length?'✅ ':'⬜ ')+p.name+(list.length?' · '+list.length+' postingan':'')}));
     card.append(...list.map((post,i)=>postView(p,post,i,today)));
-    if(list.length){
-      const text=['Rekap '+p.name+' '+nice(today),'Total: '+list.length,'',...list.map((x,i)=>(i+1)+'. '+(x.title?x.title+' - ':'')+'('+x.time+') '+x.url)].join('\n');
-      card.append(el('p',{className:'row add'},el('a',{className:'btn recap-one',target:'_blank',rel:'noopener',textContent:'Kirim rekap '+p.name+' ke WA',href:'https://wa.me/?text='+encodeURIComponent(text)})));
-    }
     const input=el('input',{id:'in-'+p.id,type:'url',placeholder:(list.length?'Tambah link ':'Tempel link postingan ')+p.name});
     input.value=typed[p.id]||'';
     input.setAttribute('aria-label','Link '+p.name);
