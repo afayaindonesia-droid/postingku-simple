@@ -172,6 +172,10 @@ function plats(){
     const list=day[p.id]||[];
     const card=el('div',{className:'card'},el('strong',{textContent:(list.length?'✅ ':'⬜ ')+p.name+(list.length?' · '+list.length+' postingan':'')}));
     card.append(...list.map((post,i)=>postView(p,post,i,today)));
+    if(list.length){
+      const text=['Rekap '+p.name+' '+nice(today),'Total: '+list.length,'',...list.map((x,i)=>(i+1)+'. '+(x.title?x.title+' - ':'')+'('+x.time+') '+x.url)].join('\n');
+      card.append(el('p',{className:'row add'},el('a',{className:'btn recap-one',target:'_blank',rel:'noopener',textContent:'Kirim rekap '+p.name+' ke WA',href:'https://wa.me/?text='+encodeURIComponent(text)})));
+    }
     const input=el('input',{id:'in-'+p.id,type:'url',placeholder:(list.length?'Tambah link ':'Tempel link postingan ')+p.name});
     input.value=typed[p.id]||'';
     input.setAttribute('aria-label','Link '+p.name);
